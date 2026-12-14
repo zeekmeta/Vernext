@@ -1,0 +1,390 @@
+name: Build and verify SDK
+
+# 默认只验收候选；普通 push、PR 和 tag 不触发。
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the verified package to NuGet.org (main only)
+        type: boolean
+        required: true
+        default: false
+      signed_package_only:
+        description: Sign and verify the release package without pushing it (main only, overrides publish)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sdk-release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  build:
+    if: ${{ (!inputs.publish && !inputs.signed_package_only) || github.ref == 'refs/heads/main' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: win-x64
+            runner: windows-2022
+            suffix: .exe
+          - rid: linux-x64
+            runner: ubuntu-22.04
+            suffix: ''
+          - rid: osx-arm64
+            runner: macos-15
+            suffix: ''
+          - rid: osx-x64
+            runner: macos-15-intel
+            suffix: ''
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.rid == 'osx-x64' && 90 || 60 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/vernext-dotnet
+        with:
+          dotnet-version: |
+            8.0.x
+            11.0.x
+      - name: Install Linux Native AOT prerequisites
+        if: runner.os == 'Linux'
+        shell: bash
+        run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+      - name: Build and verify the native helper
+        run: |
+          if ((dotnet --version) -notmatch '^11\.') { throw 'Expected .NET 11 SDK at the repository root.' }
+          if ([Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier -ne '${{ matrix.rid }}') {
+            throw 'Runner architecture does not match the verification RID.'
+          }
+          ./eng/Verify-Helper.ps1 -SourceFixtures -OutputDirectory artifacts/source-verification
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: native-helper-${{ matrix.rid }}
+          path: |
+            artifacts/source-verification/publish/Vernext.Directory.Helper${{ matrix.suffix }}
+            artifacts/source-verification/publish/licenses/*
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: helper-report-${{ matrix.rid }}
+          path: |
+            artifacts/source-verification/report.json
+            artifacts/source-verification/installation.log
+            artifacts/source-verification/installation/report.json
+            artifacts/source-verification/archive-limits/report.json
+            artifacts/source-verification/helper-transactions/report.json
+            artifacts/source-verification/package/report.json
+          if-no-files-found: warn
+          retention-days: 90
+
+  package:
+    needs: build
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+      sha256: ${{ steps.package.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/vernext-dotnet
+        with:
+          dotnet-version: 11.0.x
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: native-helper-*
+          path: artifacts/native
+      - name: Sign four helpers and pack once
+        id: package
+        env:
+          SIGN_RELEASE: ${{ inputs.publish || inputs.signed_package_only }}
+          HELPER_SIGNING_KEY: ${{ github.ref == 'refs/heads/main' && (inputs.publish || inputs.signed_package_only) && secrets.VERNEXT_HELPER_SIGNING_KEY || '' }}
+        run: |
+          if ((dotnet --version) -notmatch '^11\.') { throw 'Expected .NET 11 SDK at the repository root.' }
+          $key = [Security.Cryptography.ECDsa]::Create([Security.Cryptography.ECCurve+NamedCurves]::nistP256)
+          $keyPath = Join-Path $env:RUNNER_TEMP 'vernext-helper-key.pem'
+          $assets = Join-Path $PWD 'artifacts/signed-helpers'
+          try {
+            if ($env:SIGN_RELEASE -eq 'true') {
+              if (!$env:HELPER_SIGNING_KEY) { throw 'VERNEXT_HELPER_SIGNING_KEY is required for publication.' }
+              $key.ImportFromPem($env:HELPER_SIGNING_KEY)
+            }
+            [IO.File]::WriteAllText($keyPath, $key.ExportPkcs8PrivateKeyPem())
+            [IO.File]::SetUnixFileMode($keyPath, [IO.UnixFileMode]'UserRead,UserWrite')
+            foreach ($rid in @('win-x64', 'linux-x64', 'osx-arm64', 'osx-x64')) {
+              $suffix = if ($rid.StartsWith('win-')) { '.exe' } else { '' }
+              ./eng/Publish-DirectoryHelper.ps1 -SigningKeyPath $keyPath -RuntimeIdentifier $rid `
+                -AssetsDirectory $assets -HelperPath "artifacts/native/native-helper-$rid/Vernext.Directory.Helper$suffix"
+            }
+          }
+          finally {
+            $key.Dispose()
+            Remove-Item -LiteralPath $keyPath -ErrorAction SilentlyContinue
+          }
+          $packProperties = @("-p:VernextPackageAssetsDirectory=$assets")
+          if ($env:SIGN_RELEASE -ne 'true') { $packProperties += "-p:Version=0.1.0-ci.$env:GITHUB_RUN_ID.$env:GITHUB_RUN_ATTEMPT" }
+          $version = @(dotnet msbuild sdk/src/Vernext.csproj -nologo -p:Configuration=Release @packProperties -getProperty:PackageVersion)
+          if ($LASTEXITCODE -ne 0 -or $version.Count -ne 1 -or !$version[0].Trim()) { throw 'SDK package version evaluation failed.' }
+          $version = $version[0].Trim()
+          dotnet pack sdk/src/Vernext.csproj -c Release @packProperties --artifacts-path artifacts/sdk-build -o artifacts/package -warnaserror
+          if ($LASTEXITCODE -ne 0) { throw 'SDK packaging failed.' }
+          $package = Get-Item "artifacts/package/Vernext.$version.nupkg"
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "sha256=$((Get-FileHash -LiteralPath $package.FullName -Algorithm SHA256).Hash)" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: vernext-package
+          path: artifacts/package/*.nupkg
+          if-no-files-found: error
+          retention-days: 90
+
+  verify:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        rid: [win-x64, linux-x64, osx-arm64, osx-x64]
+        tfm: [net8.0, net10.0, net11.0]
+        include:
+          - rid: win-x64
+            runner: windows-2022
+          - rid: linux-x64
+            runner: ubuntu-22.04
+          - rid: osx-arm64
+            runner: macos-15
+          - rid: osx-x64
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.rid == 'osx-x64' && 90 || 60 }}
+    env:
+      PACKAGE_VERSION: ${{ needs.package.outputs.version }}
+      PACKAGE_SHA256: ${{ needs.package.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/vernext-dotnet
+        with:
+          dotnet-version: |
+            11.0.x
+            ${{ matrix.tfm == 'net8.0' && '8.0.x' || matrix.tfm == 'net10.0' && '10.0.x' || '' }}
+      - name: Install Linux Native AOT prerequisites
+        if: runner.os == 'Linux'
+        shell: bash
+        run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: vernext-package
+          path: artifacts/package
+      - name: Verify the final package with JIT and Native AOT
+        run: |
+          if ((dotnet --version) -notmatch '^11\.') { throw 'Expected .NET 11 SDK at the repository root.' }
+          if ([Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier -ne '${{ matrix.rid }}') {
+            throw 'Runner architecture does not match the verification RID.'
+          }
+          $package = "artifacts/package/Vernext.$env:PACKAGE_VERSION.nupkg"
+          if ((Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash -ne $env:PACKAGE_SHA256) {
+            throw 'Downloaded package differs from the build output.'
+          }
+          $optimized = '${{ matrix.tfm }}' -eq 'net11.0'
+          ./eng/Verify-Packages.ps1 -PackagePath $package -TargetFramework '${{ matrix.tfm }}' `
+            -CheckOptimizedPublish:$optimized -OutputDirectory artifacts/release-verification
+          $report = Get-Content artifacts/release-verification/report.json -Raw | ConvertFrom-Json
+          if ($report.PackageVersion -ne $env:PACKAGE_VERSION) { throw 'Package metadata differs from the evaluated package version.' }
+          if (($report.PackageRuntimeIdentifiers -join ',') -ne 'linux-x64,osx-arm64,osx-x64,win-x64') {
+            throw 'The final package must contain all four helper RIDs.'
+          }
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: nuget-report-${{ matrix.rid }}-${{ matrix.tfm }}
+          path: artifacts/release-verification/report.json
+          if-no-files-found: error
+          retention-days: 90
+
+  verify-macos-bundle:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: osx-arm64
+            runner: macos-15
+          - rid: osx-x64
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.rid == 'osx-x64' && 90 || 60 }}
+    env:
+      PACKAGE_VERSION: ${{ needs.package.outputs.version }}
+      PACKAGE_SHA256: ${{ needs.package.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/vernext-dotnet
+        with:
+          dotnet-version: |
+            8.0.x
+            11.0.x
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: vernext-package
+          path: artifacts/package
+      - name: Install and verify a signed macOS application bundle
+        run: |
+          if ((dotnet --version) -notmatch '^11\.') { throw 'Expected .NET 11 SDK at the repository root.' }
+          if ([Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier -ne '${{ matrix.rid }}') {
+            throw 'Runner architecture does not match the verification RID.'
+          }
+          $package = "artifacts/package/Vernext.$env:PACKAGE_VERSION.nupkg"
+          if ((Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash -cne $env:PACKAGE_SHA256) {
+            throw 'Downloaded package differs from the build output.'
+          }
+          ./eng/Run-AvaloniaDemo.ps1 -Verify -Aot -OldTfm net8.0 -NewTfm net11.0 `
+            -PackageVersion $env:PACKAGE_VERSION -PackageSource artifacts/package
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: macos-bundle-${{ matrix.rid }}
+          path: |
+            artifacts/avalonia-demo/*/report.json
+            artifacts/avalonia-demo/*/failed.txt
+          if-no-files-found: warn
+          retention-days: 90
+
+  verify-cross-runtime:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: win-x64
+            runner: windows-2022
+          - rid: linux-x64
+            runner: ubuntu-22.04
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      PACKAGE_VERSION: ${{ needs.package.outputs.version }}
+      PACKAGE_SHA256: ${{ needs.package.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/vernext-dotnet
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+            11.0.x
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: vernext-package
+          path: artifacts/package
+      - name: Verify multi-file upgrades to .NET 11
+        run: |
+          if ((dotnet --version) -notmatch '^11\.') { throw 'Expected .NET 11 SDK at the repository root.' }
+          if ([Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier -ne '${{ matrix.rid }}') {
+            throw 'Runner architecture does not match the verification RID.'
+          }
+          $package = "artifacts/package/Vernext.$env:PACKAGE_VERSION.nupkg"
+          if ((Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash -cne $env:PACKAGE_SHA256) {
+            throw 'Downloaded package differs from the build output.'
+          }
+          foreach ($oldTfm in @('net8.0', 'net10.0', 'net11.0')) {
+            ./eng/Verify-HeadlessUpgrade.ps1 -PackagePath $package -OldTfm $oldTfm -NewTfm net11.0 `
+              -OutputRoot "artifacts/cross-runtime/$oldTfm"
+          }
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: headless-upgrade-${{ matrix.rid }}
+          path: |
+            artifacts/cross-runtime/*/report.json
+            artifacts/cross-runtime/*/evidence/failed.txt
+          if-no-files-found: warn
+          retention-days: 90
+
+  verify-reports:
+    needs: [package, verify, verify-macos-bundle, verify-cross-runtime]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    env:
+      PACKAGE_VERSION: ${{ needs.package.outputs.version }}
+      PACKAGE_SHA256: ${{ needs.package.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/vernext-dotnet
+        with:
+          dotnet-version: 11.0.x
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: nuget-report-*
+          path: artifacts/release-reports
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: macos-bundle-*
+          path: artifacts/release-reports
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: headless-upgrade-*
+          path: artifacts/release-reports
+      - name: Check all reports for the same verified package
+        run: |
+          ./eng/Assert-ReleaseReports.ps1 -ReportRoot artifacts/release-reports `
+            -PackageVersion $env:PACKAGE_VERSION -PackageSha256 $env:PACKAGE_SHA256
+
+  publish:
+    if: inputs.publish && !inputs.signed_package_only && github.ref == 'refs/heads/main'
+    needs: [package, verify-reports]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PACKAGE_VERSION: ${{ needs.package.outputs.version }}
+      PACKAGE_SHA256: ${{ needs.package.outputs.sha256 }}
+    steps:
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/vernext-dotnet
+        with:
+          dotnet-version: 11.0.x
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: vernext-package
+          path: artifacts/package
+      - name: Check the verified package
+        run: |
+          $package = "artifacts/package/Vernext.$env:PACKAGE_VERSION.nupkg"
+          if ((Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash -ne $env:PACKAGE_SHA256) {
+            throw 'Package differs from the verified build output.'
+          }
+      - name: Authenticate to NuGet.org with Trusted Publishing
+        id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: zeek
+      - name: Publish the verified package
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          dotnet nuget push "artifacts/package/Vernext.$env:PACKAGE_VERSION.nupkg" `
+            --source https://api.nuget.org/v3/index.json --api-key "$env:NUGET_API_KEY"
+          if ($LASTEXITCODE -ne 0) { throw 'NuGet publication failed.' }
+          "Published Vernext $env:PACKAGE_VERSION to NuGet.org. Package SHA-256 before repository signing: $env:PACKAGE_SHA256" >> $env:GITHUB_STEP_SUMMARY

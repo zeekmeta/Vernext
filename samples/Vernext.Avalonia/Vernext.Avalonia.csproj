@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <VernextSampleTargetFramework Condition="'$(VernextSampleTargetFramework)' == ''">net8.0</VernextSampleTargetFramework>
+    <TargetFramework>$(VernextSampleTargetFramework)</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
+    <AvaloniaVersion>12.1.2</AvaloniaVersion>
+    <VernextSampleVersion Condition="'$(VernextSampleVersion)' == ''">$(VernextConsumerVersion)</VernextSampleVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Vernext" Version="[$(VernextSampleVersion)]" />
+    <PackageReference Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="$(AvaloniaVersion)" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,7 @@
+<linker>
+  <assembly fullname="Vernext">
+    <type fullname="Vernext.VernextLicenses">
+      <method name="GetText" />
+    </type>
+  </assembly>
+</linker>

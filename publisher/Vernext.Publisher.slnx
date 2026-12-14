@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="src/Vernext.Publisher.csproj" />
+  <Project Path="probes/Vernext.PublisherProbe/Vernext.PublisherProbe.csproj" />
+  <Project Path="../sdk/src/Vernext.csproj" />
+</Solution>

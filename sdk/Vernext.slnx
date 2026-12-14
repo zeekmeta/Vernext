@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="src/Vernext.csproj" />
+  <Project Path="helper-csharp/src/Vernext.Directory.Helper.csproj" />
+  <Project Path="probes/Vernext.DirectoryExecutorProbe/Vernext.DirectoryExecutorProbe.csproj" />
+  <Project Path="probes/Vernext.HelperProbe/Vernext.HelperProbe.csproj" />
+</Solution>

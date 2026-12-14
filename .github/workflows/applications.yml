@@ -1,0 +1,219 @@
+name: Build and release applications
+
+# Server / Publisher 独立发行；普通 push、PR 和 tag 不触发。
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish verified Server and Publisher archives to a GitHub prerelease (main only)
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: applications-release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  build:
+    if: ${{ !inputs.publish || github.ref == 'refs/heads/main' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: win-x64
+            runner: windows-2022
+            timeout: 60
+          - rid: linux-x64
+            runner: ubuntu-22.04
+            timeout: 60
+          - rid: osx-arm64
+            runner: macos-15
+            timeout: 60
+          - rid: osx-x64
+            runner: macos-15-intel
+            timeout: 90
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.timeout }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/vernext-dotnet
+        with:
+          dotnet-version: |
+            8.0.x
+            ${{ runner.os == 'Windows' && '10.0.x' || '' }}
+            11.0.x
+      - name: Require .NET 11 SDK
+        run: |
+          if ((dotnet --version) -notmatch '^11\.') { throw 'Expected .NET 11 SDK at the repository root.' }
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+      - name: Install Linux Native AOT and SQLite prerequisites
+        if: runner.os == 'Linux'
+        shell: bash
+        run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev libsqlite3-dev
+      - name: Build the native Server and verify its HTTP behavior
+        run: |
+          if ([Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier -ne '${{ matrix.rid }}') {
+            throw 'Runner architecture does not match the verification RID.'
+          }
+          ./eng/Build-Products.ps1 -Product Server -RuntimeIdentifier '${{ matrix.rid }}'
+          ./eng/Verify-Server.ps1 -OutputRoot artifacts/application-verification
+      - name: Build and verify Windows Publisher
+        if: runner.os == 'Windows'
+        run: |
+          ./eng/Build-Products.ps1 -Product Publisher -RuntimeIdentifier win-x64
+          dotnet run --project publisher/probes/Vernext.PublisherProbe -c Release
+          if ($LASTEXITCODE -ne 0) { throw 'Publisher window regression failed.' }
+      - name: Archive verified applications
+        env:
+          RID: ${{ matrix.rid }}
+        run: |
+          $version = ([xml](Get-Content server/src/Vernext.Server.csproj -Raw)).SelectSingleNode('/Project/PropertyGroup/Version').InnerText
+          $publisherVersion = ([xml](Get-Content publisher/src/Vernext.Publisher.csproj -Raw)).SelectSingleNode('/Project/PropertyGroup/Version').InnerText
+          if ($version -ne $publisherVersion -or $version -notmatch '^0\.[0-9]+\.[0-9]+$') {
+            throw 'Server and Publisher must share a prerelease product version.'
+          }
+          $archives = New-Item -ItemType Directory artifacts/application-archives
+          $products = if ($IsWindows) { @('Server', 'Publisher') } else { @('Server') }
+          foreach ($product in $products) {
+            $binary = "Vernext.$product" + $(if ($IsWindows) { '.exe' } else { '' })
+            $source = "artifacts/products/$($product.ToLowerInvariant())/$env:RID/$binary"
+            $root = New-Item -ItemType Directory "artifacts/application-staging/$product"
+            Copy-Item -LiteralPath $source -Destination $root.FullName
+            Copy-Item -LiteralPath LICENSE.txt -Destination $root.FullName
+            Copy-Item -LiteralPath "docs/releases/apps-$version.md" -Destination (Join-Path $root.FullName 'RELEASE-NOTES.md')
+            $report = [ordered]@{
+              product = $product; version = $version; rid = $env:RID
+              commit = $env:GITHUB_SHA
+              workflow = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+              binary = $binary; sha256 = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash
+              dotnetSdk = (dotnet --version)
+            }
+            $report | ConvertTo-Json | Set-Content (Join-Path $root.FullName 'build.json') -Encoding utf8
+            if ($product -eq 'Server') {
+              Copy-Item -LiteralPath artifacts/application-verification/report.json -Destination (Join-Path $root.FullName 'verification.json')
+            }
+            $name = "Vernext.$product.$version.$env:RID"
+            if ($IsWindows) {
+              Compress-Archive -Path "$($root.FullName)/*" -DestinationPath (Join-Path $archives.FullName "$name.zip")
+            } else {
+              tar -czf (Join-Path $archives.FullName "$name.tar.gz") -C $root.FullName .
+              if ($LASTEXITCODE -ne 0) { throw 'Application archive creation failed.' }
+            }
+          }
+      - name: Verify the Server extracted from the final archive
+        run: |
+          $root = New-Item -ItemType Directory artifacts/application-extracted
+          $archive = Get-ChildItem artifacts/application-archives -Filter 'Vernext.Server.*' -File
+          if ($IsWindows) {
+            Expand-Archive -LiteralPath $archive.FullName -DestinationPath $root.FullName
+            $server = Join-Path $root.FullName 'Vernext.Server.exe'
+          } else {
+            tar -xzf $archive.FullName -C $root.FullName
+            if ($LASTEXITCODE -ne 0) { throw 'Server archive extraction failed.' }
+            $server = Join-Path $root.FullName 'Vernext.Server'
+          }
+          $build = Get-Content (Join-Path $root.FullName 'build.json') -Raw | ConvertFrom-Json
+          if ((Get-FileHash -LiteralPath $server).Hash -cne $build.sha256) { throw 'Archived Server SHA-256 differs from the build report.' }
+          ./eng/Verify-Server.ps1 -ServerPath $server -OutputRoot artifacts/application-archive-verification
+          if ($IsWindows) {
+            ./eng/Generate-ManagementClients.ps1 -Check -ServerPath $server
+            npm --prefix server/web test
+            if ($LASTEXITCODE -ne 0) { throw 'Web tests failed.' }
+          }
+      - name: Verify the Publisher extracted from the final archive
+        if: runner.os == 'Windows'
+        run: |
+          $root = New-Item -ItemType Directory artifacts/publisher-extracted
+          $archive = Get-ChildItem artifacts/application-archives -Filter 'Vernext.Publisher.*' -File
+          Expand-Archive -LiteralPath $archive.FullName -DestinationPath $root.FullName
+          $publisher = Join-Path $root.FullName 'Vernext.Publisher.exe'
+          $build = Get-Content (Join-Path $root.FullName 'build.json') -Raw | ConvertFrom-Json
+          if ((Get-FileHash -LiteralPath $publisher).Hash -cne $build.sha256) { throw 'Archived Publisher SHA-256 differs from the build report.' }
+          ./eng/Verify-PublisherStartup.ps1 -PublisherPath $publisher -OutputRoot artifacts/publisher-startup-verification
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: application-packages-${{ matrix.rid }}
+          path: artifacts/application-archives/*
+          if-no-files-found: error
+          retention-days: 90
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: application-report-${{ matrix.rid }}
+          path: |
+            artifacts/application-verification/report.json
+            artifacts/application-archive-verification/report.json
+            artifacts/publisher-startup-verification/report.json
+          if-no-files-found: warn
+          retention-days: 90
+
+  docker:
+    if: ${{ !inputs.publish || github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/vernext-dotnet
+        with:
+          dotnet-version: |
+            8.0.x
+            11.0.x
+      - name: Build and verify the Linux amd64 container
+        run: |
+          if ((dotnet --version) -notmatch '^11\.') { throw 'Expected .NET 11 SDK at the repository root.' }
+          docker build --platform linux/amd64 -f server/Dockerfile -t vernext-server:net11 .
+          if ($LASTEXITCODE -ne 0) { throw 'Server image build failed.' }
+          ./eng/Verify-Server.ps1 -DockerImage vernext-server:net11 -OutputRoot artifacts/application-docker-verification
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: application-report-docker
+          path: artifacts/application-docker-verification/report.json
+          if-no-files-found: error
+          retention-days: 90
+
+  publish:
+    if: ${{ inputs.publish && github.ref == 'refs/heads/main' }}
+    needs: [build, docker]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: application-packages-*
+          path: artifacts/release
+          merge-multiple: true
+      - name: Publish the verified archives without rebuilding
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = ([xml](Get-Content server/src/Vernext.Server.csproj -Raw)).SelectSingleNode('/Project/PropertyGroup/Version').InnerText
+          $names = @("Vernext.Publisher.$version.win-x64.zip", "Vernext.Server.$version.win-x64.zip")
+          $names += @('linux-x64', 'osx-arm64', 'osx-x64') | ForEach-Object { "Vernext.Server.$version.$_.tar.gz" }
+          $files = @(Get-ChildItem artifacts/release -File | Sort-Object Name)
+          if (Compare-Object $names @($files.Name)) { throw 'Expected exactly five verified application archives.' }
+          $sums = @($files | ForEach-Object { "$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)" })
+          [IO.File]::WriteAllText((Join-Path $PWD 'artifacts/release/SHA256SUMS'), ($sums -join "`n") + "`n")
+          $notes = [IO.File]::ReadAllText((Join-Path $PWD "docs/releases/apps-$version.md"))
+          $notes += "`n`n构建与验收：$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID`n"
+          $notesPath = Join-Path $env:RUNNER_TEMP 'vernext-application-release.md'
+          [IO.File]::WriteAllText($notesPath, $notes)
+          gh release create "apps-v$version" @($files.FullName) artifacts/release/SHA256SUMS `
+            --target $env:GITHUB_SHA --title "Server / Publisher $version" --notes-file $notesPath --prerelease --latest=false
+          if ($LASTEXITCODE -ne 0) { throw 'GitHub application publication failed.' }

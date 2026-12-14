@@ -1,0 +1,14 @@
+.git
+.vs
+.artifacts/
+artifacts/
+backup/
+**/bin/
+**/obj/
+**/target/
+**/node_modules
+**/dist
+**/data
+**/*.tsbuildinfo
+*.user
+*.suo

@@ -1,0 +1,20 @@
+<Project>
+  <Target Name="GenerateVernextProbeVersion" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <_VernextProbeVersionSource>$(IntermediateOutputPath)VernextProbeVersion.g.cs</_VernextProbeVersionSource>
+    </PropertyGroup>
+    <ItemGroup>
+      <_VernextProbeVersionLine Include="namespace Vernext.DirectoryExecutorProbe%3B" />
+      <_VernextProbeVersionLine Include="internal static partial class Program {" />
+      <_VernextProbeVersionLine Include="/// &lt;summary&gt;" />
+      <_VernextProbeVersionLine Include="/// 此探针的发布版本，由项目构建时写入。" />
+      <_VernextProbeVersionLine Include="/// &lt;/summary&gt;" />
+      <_VernextProbeVersionLine Include="private const string ProbeAppVersion = &quot;$(Version)&quot;%3B" />
+      <_VernextProbeVersionLine Include="}" />
+      <Compile Include="$(_VernextProbeVersionSource)" />
+      <FileWrites Include="$(_VernextProbeVersionSource)" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(_VernextProbeVersionSource)" Lines="@(_VernextProbeVersionLine)"
+                      Overwrite="true" WriteOnlyWhenDifferent="true" Encoding="UTF-8" />
+  </Target>
+</Project>

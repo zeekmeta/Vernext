@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <RuntimeFrameworkVersion>$(VernextProductRuntimeVersion)</RuntimeFrameworkVersion>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <IsPackable>false</IsPackable>
+    <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <!-- .NET 11 WPF 的混合模式程序集必须先落盘，才能从单文件程序加载。
+         保留单 EXE 交付，接受完整解包；NETSDK1244 提示的内存加载模式会导致当前 WPF 崩溃。 -->
+    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
+    <NoWarn>$(NoWarn);NETSDK1244</NoWarn>
+    <Version>0.4.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Vernext.PublisherProbe" />
+    <ProjectReference Include="..\..\sdk\src\Vernext.csproj" />
+  </ItemGroup>
+</Project>

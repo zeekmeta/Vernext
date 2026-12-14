@@ -1,0 +1,14 @@
+services:
+  vernext:
+    image: vernext/server:local
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
+    ports:
+      - "8765:8765"
+    volumes:
+      - vernext-data:/data
+    restart: unless-stopped
+
+volumes:
+  vernext-data:

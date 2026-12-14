@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <VernextProbeTargetFramework Condition="'$(VernextProbeTargetFramework)' == ''">net8.0</VernextProbeTargetFramework>
+    <TargetFramework>$(VernextProbeTargetFramework)</TargetFramework>
+    <VernextProbeDiVersion Condition="'$(TargetFramework)' == 'net8.0'">8.0.1</VernextProbeDiVersion>
+    <VernextProbeDiVersion Condition="'$(TargetFramework)' == 'net10.0'">10.0.14</VernextProbeDiVersion>
+    <VernextProbeDiVersion Condition="'$(TargetFramework)' == 'net11.0'">11.0.1</VernextProbeDiVersion>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <IsAotCompatible>true</IsAotCompatible>
+    <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="$(VernextProbeDiVersion)" />
+    <PackageReference Include="Vernext" Version="[$(VernextProbeVersion)]" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(VernextProbeUnreferencedLicenses)' == 'true'">
+    <Compile Include="UnusedLicenseProbe.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(VernextProbeUnreferencedLicenses)' != 'true'">
+    <Compile Include="../Vernext.DirectoryExecutorProbe/Program.cs" Link="Program.cs" />
+    <Compile Include="../Vernext.DirectoryExecutorProbe/ManagerChecks.cs" Link="ManagerChecks.cs" />
+    <Compile Include="../Vernext.DirectoryExecutorProbe/ChannelChecks.cs" Link="ChannelChecks.cs" />
+    <Compile Include="../Vernext.DirectoryExecutorProbe/CacheChecks.cs" Link="CacheChecks.cs" />
+  </ItemGroup>
+  <Target Name="RequireVernextProbeVersion" BeforeTargets="CollectPackageReferences;PrepareForBuild">
+    <Error Condition="'$(VernextProbeTargetFramework)' != 'net8.0' and '$(VernextProbeTargetFramework)' != 'net10.0' and '$(VernextProbeTargetFramework)' != 'net11.0'"
+           Text="VernextProbeTargetFramework must be net8.0, net10.0, or net11.0." />
+    <Error Condition="'$(VernextProbeVersion)' == ''" Text="Specify VernextProbeVersion for the package matching these probes, or run eng/Verify-Packages.ps1." />
+  </Target>
+  <Target Name="WriteVernextProbePackVersions" AfterTargets="Publish" DependsOnTargets="ResolveFrameworkReferences"
+          Condition="'$(VernextProbePackManifest)' != ''">
+    <!-- 使用 SDK 的解析结果，涵盖预装在 NetCoreTargetingPackRoot 的运行包。 -->
+    <WriteLinesToFile File="$(VernextProbePackManifest)" Overwrite="true"
+                      Lines="@(ResolvedRuntimePack->WithMetadataValue('FrameworkName', 'Microsoft.NETCore.App')->'%(NuGetPackageId)=%(NuGetPackageVersion)');@(ResolvedILCompilerPack->'%(NuGetPackageId)=%(NuGetPackageVersion)');@(ResolvedTargetILCompilerPack->'%(NuGetPackageId)=%(NuGetPackageVersion)')" />
+  </Target>
+  <Import Project="../Vernext.DirectoryExecutorProbe/ProbeVersion.targets" Condition="'$(VernextProbeUnreferencedLicenses)' != 'true'" />
+</Project>

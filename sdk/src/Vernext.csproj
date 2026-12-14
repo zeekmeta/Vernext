@@ -1,0 +1,52 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <IsAotCompatible>true</IsAotCompatible>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DisableRuntimeMarshalling>true</DisableRuntimeMarshalling>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <WarningsAsErrors>$(WarningsAsErrors);CS1591</WarningsAsErrors>
+    <PackageId>Vernext</PackageId>
+    <Version>8.1.1</Version>
+    <Authors>zeekmeta</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <Description>Composable application update primitives for modern .NET desktop applications.</Description>
+    <PackageProjectUrl>https://github.com/zeekmeta/Vernext</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/zeekmeta/Vernext</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageTags>update;updater;desktop;native-aot</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageReleaseNotes>8.1.1 沿用 net8.0 消费基线、公开 API、安全验签和事务恢复。DownloadCache 使用纯 .NET 文件元数据分三级维护：预算内且无过期条目时跳过加锁和排序，预算内有过期条目时仅加锁清理过期项，可能超预算时加锁复核闲置量并按需 LRU 淘汰。保留默认七天过期、4 GiB 预算、零预算清理、跨进程互斥、断点续传和损坏缓存重取。Rust 与 C# Native AOT helper 合并安装阶段的重复目录遍历与文件元数据读取，复用暂存目录可写性检查结果和 I/O 缓冲区，保留完整性复核与失败回滚。</PackageReleaseNotes>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="8.0.2" />
+    <None Include="..\README.md" Pack="true" PackagePath="README.md" />
+    <None Include="..\..\docs\SDK接入指南.md" Pack="true" PackagePath="docs/SDK-Guide.md" />
+    <None Include="..\..\LICENSE.txt" Pack="true" PackagePath="licenses/Vernext.LICENSE.txt" />
+    <None Update="buildTransitive/Vernext.Licenses.xml" Pack="true" PackagePath="buildTransitive/Vernext.Licenses.xml" />
+    <None Update="buildTransitive/Vernext.targets" Pack="true" PackagePath="buildTransitive/Vernext.targets" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(VernextPackageAssetsDirectory)' != ''">
+    <None Include="$(VernextPackageAssetsDirectory)/licenses/*" Pack="true" PackagePath="licenses/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(VernextPackageAssetsDirectory)/license-text.txt" LogicalName="Vernext.Licenses" />
+    <EmbeddedResource Include="$(VernextPackageAssetsDirectory)/runtimes/win-x64/native/Vernext.Directory.Helper.exe*"
+                      LogicalName="Vernext.Windows.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(VernextPackageAssetsDirectory)/helper-public-key.der"
+                      LogicalName="Vernext.Directory.Helper.PublicKey"
+                      Condition="Exists('$(VernextPackageAssetsDirectory)/helper-public-key.der')" />
+    <_VernextHelperAsset Include="$(VernextPackageAssetsDirectory)/runtimes/**/Vernext.Directory.Helper*" />
+    <None Include="$(VernextPackageAssetsDirectory)/runtimes/**/Vernext.Directory.Helper*"
+          Exclude="$(VernextPackageAssetsDirectory)/runtimes/win-x64/**" Pack="true"
+          PackagePath="tools/%(RecursiveDir)%(Filename)%(Extension)" Visible="false" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(VernextPackageAssetsDirectory)' == ''">
+    <EmbeddedResource Include="../../LICENSE.txt" LogicalName="Vernext.Licenses" />
+  </ItemGroup>
+  <Target Name="ValidateVernextPackageAssets" BeforeTargets="GenerateNuspec">
+    <Error Condition="'@(_VernextHelperAsset)' == ''" Text="Missing signed helper assets. Use eng/Verify-Helper.ps1 for local verification, or the SDK workflow for a four-RID package." />
+    <Error Condition="!Exists('$(VernextPackageAssetsDirectory)/helper-public-key.der')" Text="Missing helper verification key. Stage signed helpers before building the package." />
+    <Error Condition="'%(_VernextHelperAsset.Extension)' != '.sig' and !Exists('%(_VernextHelperAsset.Identity).sig')" Text="Missing signature for %(_VernextHelperAsset.Identity)." />
+  </Target>
+</Project>

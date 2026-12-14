@@ -1,0 +1,11 @@
+backup/
+bin/
+obj/
+artifacts/
+.artifacts/
+.vs/
+.idea/
+sdk/helper-rust/target/
+node_modules/
+server/web/dist/
+*.tsbuildinfo

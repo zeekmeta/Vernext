@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="src/Vernext.Server.csproj" />
+  <Project Path="../sdk/src/Vernext.csproj" />
+  <Project Path="probes/Vernext.CatalogProbe/Vernext.CatalogProbe.csproj" />
+  <Project Path="probes/Vernext.ServerProbe/Vernext.ServerProbe.csproj" />
+</Solution>

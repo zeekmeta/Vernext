@@ -1,0 +1,48 @@
+<Project>
+  <PropertyGroup>
+    <VernextDirectoryHelperAssetsDirectory Condition="'$(VernextDirectoryHelperAssetsDirectory)' == ''">$(MSBuildThisFileDirectory)..</VernextDirectoryHelperAssetsDirectory>
+    <_VernextDirectoryHelperRid>$(RuntimeIdentifier)</_VernextDirectoryHelperRid>
+    <_VernextDirectoryHelperRid Condition="'$(_VernextDirectoryHelperRid)' == ''">$(NETCoreSdkPortableRuntimeIdentifier)</_VernextDirectoryHelperRid>
+    <_VernextDirectoryHelperName>Vernext.Directory.Helper</_VernextDirectoryHelperName>
+    <_VernextDirectoryHelperName Condition="$(_VernextDirectoryHelperRid.StartsWith('win-'))">Vernext.Directory.Helper.exe</_VernextDirectoryHelperName>
+    <_VernextDirectoryHelperAsset>$(VernextDirectoryHelperAssetsDirectory)/tools/$(_VernextDirectoryHelperRid)/native/$(_VernextDirectoryHelperName)</_VernextDirectoryHelperAsset>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 即使应用尚未调用 SDK，随应用交付的原生资产也须带完整声明。 -->
+    <TrimmerRootDescriptor Include="$(MSBuildThisFileDirectory)Vernext.Licenses.xml" />
+  </ItemGroup>
+
+  <Target Name="KeepVernextDirectoryHelperOutsideSingleFile" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Update="@(ResolvedFileToPublish)" Condition="'%(ResolvedFileToPublish.Filename)%(ResolvedFileToPublish.Extension)' == '$(_VernextDirectoryHelperName)' or '%(ResolvedFileToPublish.Filename)%(ResolvedFileToPublish.Extension)' == '$(_VernextDirectoryHelperName).sig'">
+        <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
+
+  <Target Name="CopyVernextDirectoryHelperToOutput" AfterTargets="Build" Condition="Exists('$(_VernextDirectoryHelperAsset)')">
+    <Copy SourceFiles="$(_VernextDirectoryHelperAsset);$(_VernextDirectoryHelperAsset).sig"
+          DestinationFolder="$(TargetDir)"
+          SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="CopyVernextDirectoryHelperToPublish" AfterTargets="Publish" Condition="Exists('$(_VernextDirectoryHelperAsset)')">
+    <Copy SourceFiles="$(_VernextDirectoryHelperAsset);$(_VernextDirectoryHelperAsset).sig"
+          DestinationFolder="$(PublishDir)"
+          SkipUnchangedFiles="true" />
+  </Target>
+
+  <!-- macOS 代码目录不能夹带数据；SDK 自己放置签名，应用不复制这段接线。 -->
+  <Target Name="PlaceVernextBundleResources" AfterTargets="Publish" DependsOnTargets="CopyVernextDirectoryHelperToPublish"
+          Condition="$([System.String]::Copy('$(PublishDir)').Replace('\', '/').TrimEnd('/').EndsWith('.app/Contents/MacOS'))">
+    <PropertyGroup>
+      <_VernextBundleResources>$([System.IO.Path]::Combine('$(PublishDir)', '..', 'Resources'))</_VernextBundleResources>
+    </PropertyGroup>
+    <ItemGroup>
+      <_VernextBundleResource Include="$(PublishDir)$(_VernextDirectoryHelperName).sig" Condition="Exists('$(PublishDir)$(_VernextDirectoryHelperName).sig')" />
+    </ItemGroup>
+    <MakeDir Directories="$(_VernextBundleResources)" />
+    <Move SourceFiles="@(_VernextBundleResource)" DestinationFolder="$(_VernextBundleResources)" />
+  </Target>
+</Project>

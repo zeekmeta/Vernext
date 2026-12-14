@@ -1,0 +1,10 @@
+<Project>
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- 已迁移到 .NET 11 的独立程序与探针使用此运行时版本。 -->
+    <VernextProductRuntimeVersion>11.0.1</VernextProductRuntimeVersion>
+    <!-- 桌面示例默认使用已从公开源验收的包。 -->
+    <VernextConsumerVersion Condition="'$(VernextConsumerVersion)' == ''">7.0.0</VernextConsumerVersion>
+  </PropertyGroup>
+</Project>

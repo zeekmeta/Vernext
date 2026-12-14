@@ -1,0 +1,52 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <RuntimeFrameworkVersion>$(VernextProductRuntimeVersion)</RuntimeFrameworkVersion>
+    <PublishAot>true</PublishAot>
+    <IsAotCompatible>true</IsAotCompatible>
+    <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <DebugType>None</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
+    <PublishDocumentationFiles>false</PublishDocumentationFiles>
+    <PublishDocumentationFile>false</PublishDocumentationFile>
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
+    <StaticWebAssetEnabled>false</StaticWebAssetEnabled>
+    <Version>0.4.0</Version>
+    <WebAssetsDirectory>$(MSBuildThisFileDirectory)..\web\dist</WebAssetsDirectory>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'osx-x64'">
+    <!-- .NET 11 的 GSS 原生库在 Xcode 16 的经典链接器下触发指针对齐错误。 -->
+    <UseLdClassicXCodeLinker>false</UseLdClassicXCodeLinker>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Vernext.CatalogProbe" />
+    <ProjectReference Include="..\..\sdk\src\Vernext.csproj" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="$(VernextProductRuntimeVersion)" />
+    <!-- SQLite 包版本独立维护，避免运行时升级连带引入 SQLitePCLRaw 3.x。 -->
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.14" />
+    <PackageReference Include="SQLitePCLRaw.provider.winsqlite3" Version="2.1.11" />
+    <PackageReference Include="SQLitePCLRaw.provider.sqlite3" Version="2.1.12" />
+    <EmbeddedResource Include="$(WebAssetsDirectory)\**\*" LogicalName="web/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(PublishAot)' == 'true' and $([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('linux-'))">
+    <DirectPInvoke Include="sqlite3" />
+    <LinkerArg Include="-lsqlite3" />
+  </ItemGroup>
+  <Target Name="PrepareServerPublish" BeforeTargets="PrepareForPublish">
+    <PropertyGroup Condition="'$(PublishAot)' == 'true' and $([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('osx-'))">
+      <!-- 在 SDK 推导 RID 后设置；macOS 只剥离符号，不生成 dSYM。 -->
+      <StripSymbols>false</StripSymbols>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(WebAssetsDirectory)/index.html')" Text="Build web assets before publishing Vernext.Server. Run eng/Build-Products.ps1 -Product Server." />
+  </Target>
+  <Target Name="RemoveServerSupportFiles" AfterTargets="Publish">
+    <Delete Files="$(PublishDir)Vernext.pdb;$(PublishDir)Vernext.Server.pdb;$(PublishDir)Vernext.Server.staticwebassets.endpoints.json;$(PublishDir)Vernext.xml" />
+  </Target>
+  <!-- .NET 11 Native AOT 将原生程序直接写入发布目录，在 Publish 完成后剥离符号。 -->
+  <Target Name="StripMacOSServerSymbols" AfterTargets="Publish"
+          Condition="'$(PublishAot)' == 'true' and $([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('osx-'))">
+    <Exec Command="xcrun strip -S -x &quot;$(PublishDir)$(TargetName)&quot;" />
+  </Target>
+</Project>

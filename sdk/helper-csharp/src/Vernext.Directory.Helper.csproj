@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <RuntimeFrameworkVersion>$(VernextProductRuntimeVersion)</RuntimeFrameworkVersion>
+    <PublishAot>true</PublishAot>
+    <IsAotCompatible>true</IsAotCompatible>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DisableRuntimeMarshalling>true</DisableRuntimeMarshalling>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <OptimizationPreference>Size</OptimizationPreference>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Vernext.HelperProbe" />
+    <Compile Include="../../src/Directory/Internal/DirectoryProtocol.cs" Link="Shared/DirectoryProtocol.cs" />
+    <Compile Include="../../src/Directory/Internal/DirectoryNative.cs" Link="Shared/DirectoryNative.cs" />
+    <Compile Include="../../src/Directory/Internal/DirectoryPaths.cs" Link="Shared/DirectoryPaths.cs" />
+  </ItemGroup>
+  <Target Name="CopyHelperNotices" AfterTargets="Publish" DependsOnTargets="ResolveFrameworkReferences">
+    <ItemGroup>
+      <_HelperRuntimePack Include="@(ResolvedTargetILCompilerPack)"
+                          Condition="'%(ResolvedTargetILCompilerPack.Identity)' == 'Microsoft.NETCore.App.Runtime.NativeAOT.$(RuntimeIdentifier)'" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_HelperRuntimeDirectory>@(_HelperRuntimePack->'%(PackageDirectory)')</_HelperRuntimeDirectory>
+      <_HelperRuntimePackVersion>@(_HelperRuntimePack->'%(NuGetPackageVersion)')</_HelperRuntimePackVersion>
+    </PropertyGroup>
+    <Error Condition="!$([System.IO.Directory]::Exists('$(_HelperRuntimeDirectory)'))"
+           Text="The resolved Native AOT runtime pack directory for $(RuntimeIdentifier) is missing: '$(_HelperRuntimeDirectory)'." />
+    <Error Condition="'$(_HelperRuntimePackVersion)' != '$(RuntimeFrameworkVersion)'"
+           Text="The resolved Native AOT runtime pack version '$(_HelperRuntimePackVersion)' does not match RuntimeFrameworkVersion '$(RuntimeFrameworkVersion)'." />
+    <ItemGroup>
+      <_HelperRuntimeNotice Include="$(_HelperRuntimeDirectory)/LICENSE.TXT">
+        <Destination>$(PublishDir)licenses/Vernext.DotNet.$(RuntimeIdentifier).LICENSE.txt</Destination>
+      </_HelperRuntimeNotice>
+      <_HelperRuntimeNotice Include="$(_HelperRuntimeDirectory)/THIRD-PARTY-NOTICES.TXT">
+        <Destination>$(PublishDir)licenses/Vernext.DotNet.$(RuntimeIdentifier).Notices.txt</Destination>
+      </_HelperRuntimeNotice>
+    </ItemGroup>
+    <Error Condition="!$([System.IO.File]::Exists('%(_HelperRuntimeNotice.FullPath)'))"
+           Text="The Native AOT runtime pack notice is missing: '%(_HelperRuntimeNotice.FullPath)'." />
+    <Error Condition="$([System.IO.File]::ReadAllText('%(_HelperRuntimeNotice.FullPath)').Length) == 0"
+           Text="The Native AOT runtime pack notice is empty: '%(_HelperRuntimeNotice.FullPath)'." />
+    <Copy SourceFiles="@(_HelperRuntimeNotice)" DestinationFiles="@(_HelperRuntimeNotice->'%(Destination)')" />
+  </Target>
+</Project>

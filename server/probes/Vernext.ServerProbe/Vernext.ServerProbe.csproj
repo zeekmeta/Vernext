@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\sdk\src\Vernext.csproj" Condition="'$(VernextProbeVersion)' == ''" />
+    <PackageReference Include="Vernext" Version="[$(VernextProbeVersion)]" Condition="'$(VernextProbeVersion)' != ''" />
+  </ItemGroup>
+</Project>

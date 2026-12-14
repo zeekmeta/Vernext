@@ -1,0 +1,52 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Vernext.AvaloniaSample.MainWindow"
+        Title="Vernext 更新示例" Width="740" Height="740" MinWidth="640" MinHeight="640"
+        WindowStartupLocation="CenterScreen" Background="#F6F7F9">
+  <Window.Styles>
+    <Style Selector="Button"><Setter Property="Padding" Value="16,9" /></Style>
+    <Style Selector="TextBlock.label"><Setter Property="Foreground" Value="#526074" /></Style>
+  </Window.Styles>
+  <ScrollViewer>
+    <StackPanel Margin="32" Spacing="18">
+      <StackPanel Spacing="6">
+        <TextBlock Text="Vernext" FontSize="30" FontWeight="SemiBold" />
+        <TextBlock x:Name="VersionText" Classes="label" />
+        <TextBlock Text="检查新版本，准备更新，退出后安装；可选择自动重启。" Classes="label" />
+      </StackPanel>
+      <StackPanel Spacing="7">
+        <TextBlock Text="更新地址" FontWeight="SemiBold" />
+        <TextBox x:Name="FeedAddress" PlaceholderText="更新清单 URL 或 Server 基地址" />
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <Button x:Name="CheckButton" Content="检查更新" Click="OnCheck" />
+          <Button x:Name="DownloadButton" Content="下载并准备" Click="OnDownload" />
+        </StackPanel>
+      </StackPanel>
+      <Border Background="White" CornerRadius="8" Padding="18">
+        <StackPanel Spacing="12">
+          <TextBlock x:Name="StatusText" Text="正在启动…" FontWeight="SemiBold" TextWrapping="Wrap" />
+          <ProgressBar x:Name="ProgressBar" Minimum="0" Maximum="100" Height="5" />
+          <TextBlock x:Name="NotesText" Text="检查后显示更新说明。" TextWrapping="Wrap" Classes="label" />
+          <CheckBox x:Name="RestartAfterUpdate" Content="安装后重新启动" IsChecked="True" />
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Button x:Name="InstallButton" Content="安装更新" Click="OnInstall" />
+            <Button x:Name="CancelButton" Content="取消" Click="OnCancel" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+      <StackPanel Spacing="7">
+        <TextBlock Text="本地配置" FontWeight="SemiBold" />
+        <TextBox x:Name="SettingsText" PlaceholderText="退出时保存，更新后保留" />
+        <TextBlock Text="这段内容会在退出前保存，用于观察更新后的配置保留效果。" Classes="label" FontSize="12" />
+        <CheckBox x:Name="CloseToTray" Content="关闭窗口时隐藏到托盘" />
+      </StackPanel>
+      <Separator />
+      <StackPanel Spacing="8">
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <Button x:Name="LogButton" Content="查看日志" Click="OnLog" />
+          <Button Content="退出应用" Click="OnExit" />
+        </StackPanel>
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</Window>
