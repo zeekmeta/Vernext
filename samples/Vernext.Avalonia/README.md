@@ -4,7 +4,7 @@
 
 ## 运行
 
-当前示例使用 `CommitAsync(bool restart, CancellationToken)`，从根 `Directory.Build.props` 的 `VernextConsumerVersion` 读取默认包版本，当前为 NuGet.org 的 `7.0.0`。仓库根目录使用 PowerShell 7。
+当前示例使用 `CommitAsync(bool restart, CancellationToken)`，从根 `Directory.Build.props` 的 `VernextConsumerVersion` 读取默认包版本，当前为 NuGet.org 的 `8.1.1`。仓库根目录使用 PowerShell 7。
 
 ```powershell
 ./eng/Run-AvaloniaDemo.ps1
@@ -48,7 +48,7 @@
 
 Windows x64 的 `eng/Verify-Publishing.ps1` 通过 Publisher 和 Server 验证完整签名更新链路，同样接受 `-OldTfm`、`-NewTfm`、`-MultiFile` 和 `-Aot`。通过 `-PackageVersion` 指定与待测 Server 匹配的 SDK 包，本地候选另传 `-PackageSource`。静态来源演练会在更新后再次检查。
 
-示例仅指定 `--feed <地址>` 时使用普通静态 JSON。传入 `--app`、`--public-key` 或 `--channel` 会选择签名服务接入，此时地址为 Server 基地址，SDK 要求应用标识和公钥。当前默认 SDK 配套 Server `0.3.0`。渠道默认 stable。签名接入使用通过可信方式取得的命名 P-256 `PUBLIC KEY` PEM。检查和下载使用匿名接口。真实应用可直接在代码中配置相同的 `UpdateOptions`。
+示例仅指定 `--feed <地址>` 时使用普通静态 JSON。传入 `--app`、`--public-key` 或 `--channel` 会选择签名服务接入，此时地址为 Server 基地址，SDK 要求应用标识和公钥。当前配套服务版本为 Server `0.4.0` 预发布版。渠道默认 stable。签名接入使用通过可信方式取得的命名 P-256 `PUBLIC KEY` PEM。检查和下载使用匿名接口。真实应用可直接在代码中配置相同的 `UpdateOptions`。
 
 项目通过 NuGet 消费 SDK，不加入 SDK 源码解决方案。构建时需能从配置的 NuGet 源还原指定版本。也可以通过下面的参数指定候选版本和对应的包目录。
 

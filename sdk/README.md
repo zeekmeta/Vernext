@@ -10,7 +10,7 @@ Vernext 为 .NET 8+ 桌面应用提供全量归档更新。SDK 负责检查、�
 dotnet add package Vernext
 ```
 
-如需固定公开版本，可指定 `--version 7.0.0`。
+如需固定公开版本，可指定 `--version 8.1.1`。
 
 ## 检查更新
 

@@ -2,7 +2,9 @@
 
 SDK 包名为 `Vernext`，采用 MIT 许可；Server 和 Publisher 不放入这个包。当前源码默认交付 Rust helper，C# Native AOT 为源码备选。`1.0.0` 的 Rust 交付属于已记录的历史发布，此前 C# 四 RID 候选也有独立验收记录；当前产物重新验证，不沿用旧结果。GitHub Actions 通过 NuGet Trusted Publishing 获取短期凭据，不保存长期 NuGet API Key。
 
-当前自建私有 NuGet 源已发布 `Vernext 8.1.1`。该版本未发布到 NuGet.org。[8.1.1 发布验收记录](./验证记录.md#2026-12-14-vernext-811-自建私有-nuget-源)
+`Vernext 8.1.1` 已通过 NuGet Trusted Publishing 正式发布到 NuGet.org，官方源签名、包内条目比对和三框架空缓存消费复验均已通过。[NuGet.org 8.1.1](https://www.nuget.org/packages/Vernext/8.1.1) · [正式发布验收记录](./验证记录.md#2026-12-14-vernext-811-nugetorg-正式发布)
+
+自建私有 NuGet 源也已发布 `Vernext 8.1.1`。[自建私有 NuGet 源验收记录](./验证记录.md#2026-12-14-vernext-811-自建私有-nuget-源)
 
 当前暂不处理 Apple Developer ID 证书和公证；它们不是 NuGet 打包或上传的前置条件。NuGet Trusted Publishing 只解决包发布授权，不证明 macOS 平台信任。正式包仍须使用稳定的 helper 发布私钥生成 `.sig` 并通过四 RID 同包验收，不能沿用测试密钥。包内 README 须说明未完成平台签名、公证及 Gatekeeper 验收，不能把 NuGet 发布成功等同于 macOS 应用可免手动放行地运行；helper 签名顺序见[helper 构建与交付](./helper构建与交付.md)。
 
@@ -39,7 +41,7 @@ Workflow 只填文件名。它对应仓库的 `.github/workflows/release.yml`，
 
 仅发布到自定义 NuGet 源时，在 `main` 上指定 `signed_package_only=true`、`publish=false`。等 `verify-reports` 通过后，从同一次运行下载 `vernext-package`，核对版本、SHA-256、发布公钥和四份 helper 签名。使用目标源的发布凭据推送同一个包，例如将目标源设为 `https://nuget.example.com/v3/index.json`。发布后从该源下载并用空缓存还原，核对原包摘要和实际消费版本。
 
-桌面示例使用根 `Directory.Build.props` 的 `VernextConsumerVersion`，当前默认从 NuGet.org 消费 `7.0.0`。通过官方源复验后可更新该默认版本。目标框架由 `VernextSampleTargetFramework` 单独选择，默认 `net8.0`。从自定义源验收 .NET 11 示例时，还原和构建都传入 `-p:VernextConsumerVersion=<待测包版本> -p:VernextSampleTargetFramework=net11.0`，并从输出的 `Vernext.Avalonia.runtimeconfig.json` 核对 `runtimeOptions.tfm`。
+桌面示例使用根 `Directory.Build.props` 的 `VernextConsumerVersion`，当前默认从 NuGet.org 消费 `8.1.1`。后续版本通过官方源复验后再更新该默认值。目标框架由 `VernextSampleTargetFramework` 单独选择，默认 `net8.0`。从自定义源验收 .NET 11 示例时，还原和构建都传入 `-p:VernextConsumerVersion=<待测包版本> -p:VernextSampleTargetFramework=net11.0`，并从输出的 `Vernext.Avalonia.runtimeconfig.json` 核对 `runtimeOptions.tfm`。
 
 Server 消费探针默认编译当前 SDK 源码。`Verify-Server.ps1` 可指定 `-PackageVersion` 验证 NuGet 消费，`Verify-Publishing.ps1` 用该参数选择与待测 Server 匹配的 SDK 包。本地候选包通过 `-PackageSource` 指定还原目录。
 

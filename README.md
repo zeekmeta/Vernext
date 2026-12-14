@@ -4,7 +4,7 @@ Vernext 为 .NET 桌面应用提供全量归档更新，采用 MIT 许可。应�
 
 | 产品 | 用途 | 开始使用 |
 | --- | --- | --- |
-| SDK | 面向 .NET 8+，默认随包交付 Rust 更新器 | [NuGet.org 7.0.0](https://www.nuget.org/packages/Vernext/7.0.0) · [快速接入](sdk/README.md) · [更新流程与接入指南](docs/SDK接入指南.md#更新流程) |
+| SDK | 面向 .NET 8+，默认随包交付 Rust 更新器 | [NuGet.org 8.1.1](https://www.nuget.org/packages/Vernext/8.1.1) · [快速接入](sdk/README.md) · [更新流程与接入指南](docs/SDK接入指南.md#更新流程) |
 | Server | .NET 11 Native AOT 服务，保存、管理和签名发布更新，提供内嵌 Web 管理台 | [运行与部署](server/README.md) |
 | Publisher | .NET 11 WPF 单文件工具，在 Windows 本地构建、打包、上传和发布应用 | [使用与构建](publisher/README.md) |
 
