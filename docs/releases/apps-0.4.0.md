@@ -14,7 +14,7 @@ Docker 使用 `node:24-alpine` 构建 Web。Server 的构建镜像 `mcr.microsof
 
 ## 下载与运行
 
-发布后可下载 Windows x64、Linux x64、macOS arm64 和 macOS x64 的 Server 归档，以及 Windows x64 的 Publisher 归档。两者均自带运行时。x64 主机的 CPU 至少需支持 `x86-64-v2`。[0.4.0 预发布下载](https://github.com/zeekmeta/Vernext/releases/tag/apps-v0.4.0)
+预发布版提供 Windows x64、Linux x64、macOS arm64 和 macOS x64 的 Server 归档，以及 Windows x64 的 Publisher 归档。两者均自带运行时。x64 主机的 CPU 至少需支持 `x86-64-v2`。[0.4.0 预发布下载](https://github.com/zeekmeta/Vernext/releases/tag/apps-v0.4.0)
 
 下载后用 `SHA256SUMS` 核对归档摘要。各归档内的 `build.json` 记录构建提交、平台、流水线地址及可执行文件的 SHA-256。Server 归档还包含构建时的 HTTP 验证报告 `verification.json`。
 

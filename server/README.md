@@ -1,6 +1,6 @@
 # Vernext Server
 
-[下载 Server 0.3.1 预发布版](https://github.com/zeekmeta/Vernext/releases/tag/apps-v0.3.1)。本版沿用 `0.3.0` 的 schema 4。升级前请先停服并备份完整数据目录。详见 [0.3.1 升级与回退说明](../docs/releases/apps-0.3.1.md)和 [0.3.0 发行说明](../docs/releases/apps-0.3.0.md)。
+Server 0.4.0 预发布版沿用 SQLite schema 4。升级前请先停服并备份完整数据目录。[下载预发布版](https://github.com/zeekmeta/Vernext/releases/tag/apps-v0.4.0) · [0.4.0 升级与回退说明](../docs/releases/apps-0.4.0.md#配套升级)
 
 .NET 11 Minimal API + Native AOT，Web 管理台编译后内嵌。x64 产物要求 CPU 支持 `x86-64-v2`。源码位于 `src/`，前端位于 `web/`。以下命令均从仓库根目录执行。
 

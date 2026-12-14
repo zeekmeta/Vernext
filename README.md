@@ -8,7 +8,7 @@ Vernext 为 .NET 桌面应用提供全量归档更新，采用 MIT 许可。应�
 | Server | .NET 11 Native AOT 服务，保存、管理和签名发布更新，提供内嵌 Web 管理台 | [运行与部署](server/README.md) |
 | Publisher | .NET 11 WPF 单文件工具，在 Windows 本地构建、打包、上传和发布应用 | [使用与构建](publisher/README.md) |
 
-[下载 Server / Publisher 0.3.1 预发布版](https://github.com/zeekmeta/Vernext/releases/tag/apps-v0.3.1) · [运行要求与升级说明](docs/releases/apps-0.3.1.md) · [0.3.0 发行说明](docs/releases/apps-0.3.0.md) · [Avalonia 桌面更新示例](samples/Vernext.Avalonia/README.md)
+[下载 Server / Publisher 0.4.0 预发布版](https://github.com/zeekmeta/Vernext/releases/tag/apps-v0.4.0) · [运行要求与升级说明](docs/releases/apps-0.4.0.md) · [Avalonia 桌面更新示例](samples/Vernext.Avalonia/README.md)
 
 ## 开发与发布
 

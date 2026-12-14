@@ -1,6 +1,6 @@
 # Vernext Publisher
 
-[下载 Publisher 0.3.1 预发布版](https://github.com/zeekmeta/Vernext/releases/tag/apps-v0.3.1)。Windows x64 请下载 `Vernext.Publisher.0.3.1.win-x64.zip`。运行要求见 [0.3.1 说明](../docs/releases/apps-0.3.1.md)，历史下载见 [0.3.0 发行说明](../docs/releases/apps-0.3.0.md)。
+Publisher 0.4.0 预发布版的 Windows x64 归档为 `Vernext.Publisher.0.4.0.win-x64.zip`。[下载预发布版](https://github.com/zeekmeta/Vernext/releases/tag/apps-v0.4.0) · [0.4.0 运行要求](../docs/releases/apps-0.4.0.md#下载与运行)
 
 Windows x64 .NET 11 WPF 自包含单文件发布工具，要求 CPU 支持 `x86-64-v2`。在本机调用项目自身的构建流程并打包，通过 Server 管理 API 上传和发布。运行工具无需安装 .NET SDK，编译项目时需要项目选定的 SDK 和原生工具链。
 
