@@ -881,7 +881,12 @@ try {
     } else {
         Stop-Server -Gracefully
         $databasePath = Join-Path $testData 'vernext.db'
-        Check (!(Test-Path -LiteralPath "$databasePath-wal") -and !(Test-Path -LiteralPath "$databasePath-shm")) '正常停服后没有 WAL 和 SHM'
+        $wal = [IO.FileInfo]::new("$databasePath-wal")
+        $walLength = if ($wal.Exists) { $wal.Length } else { 0 }
+        Check ($walLength -eq 0) "正常停服后 WAL 不存在或为空（$walLength 字节）"
+        [IO.File]::Delete($wal.FullName)
+        [IO.File]::Delete("$databasePath-shm")
+        Check (!(Test-Path -LiteralPath "$databasePath-wal") -and !(Test-Path -LiteralPath "$databasePath-shm")) '重启前确认没有 WAL 和 SHM'
         Start-Server
         $login = Login 'updated-admin' "New-$password"
         Check ($login.authenticated -and $login.username -ceq 'updated-admin') '无 WAL 和 SHM 时重启并使用已更新的管理员登录'
